@@ -1,0 +1,43 @@
+// La bande des projets : des cartes sur une surface courbe, que l'on fait défiler au glissé ou avec les flèches.
+window.reel=(el,cur,names,onChange,onOpen,lang)=>{
+const cv=el.querySelector('canvas'),n=names.length,calm=matchMedia('(prefers-reduced-motion:reduce)');
+const imgs=names.map((x,i)=>{const m=new Image();m.decoding='async';m.src=`reel/${x}.webp`;m.onload=()=>up(i);return m});
+let W=1,H=1,cw=1,ch=1,cx=0,pitch=1,pos=0,to=0,vel=0,now=0,last=0,raf=0,drag=null,gl,U,tex=[],dead=false;const hv=names.map(()=>0),M=[.5,.5],mt=[.5,.5];let hot=-1,seen=false;const sc=names.map(()=>null),doigt=matchMedia('(hover:none)'),pad=document.createElement('canvas'),pg=pad.getContext('2d');
+const mod=x=>((x%n)+n)%n,off=i=>{const d=mod(i-pos);return d>n/2?d-n:d};
+const VS=`#version 300 es
+in vec2 a;uniform vec2 V,S;uniform vec3 C,N;uniform float K;out vec2 u;out float e;
+void main(){u=a;vec2 q=a-.5,t=(N.xy-.5)*N.z;float g=1.+.035*N.z;float y=C.y+q.y*S.y*g*(1.+t.x*q.x*.16),v=y/(V.y*.5);e=v;float k=1.+K*v*v;gl_Position=vec4((C.x+q.x*S.x*g*k*(1.+t.y*q.y*.16)+t.x*S.x*.018)/(V.x*.5)-1.,-y*(1.+K*.35*v*v)/(V.y*.5),0,1);}`;
+const FS=`#version 300 es
+precision highp float;in vec2 u;in float e;uniform sampler2D T;uniform vec2 S;uniform vec3 N;uniform float R,M;out vec4 o;
+void main(){vec2 p=abs((u-.5)*S)-S*.5+R;float d=length(max(p,0.))+min(max(p.x,p.y),0.)-R,al=1.-smoothstep(-.7,.7,d);if(al<=0.)discard;
+float t=smoothstep(.8,1.04,abs(e)),q=t*t*.02*sign(e)+M*.006;vec3 c=vec3(0);vec2 uu=(u-.5)*(1.-.02*N.z)+.5+(N.xy-.5)*.018*N.z;for(int i=0;i<5;i++){float b=(float(i)-2.)*t*.0045;vec2 w=uu+vec2(0,b);c+=vec3(texture(T,w+vec2(0,q)).r,texture(T,w).g,texture(T,w-vec2(0,q)).b);}
+c=c/5.*(1.-t*.34*(1.-N.z*.6));o=vec4(c*al,al);}`;
+const setup=()=>{gl=cv.getContext('webgl2',{antialias:true,alpha:true,premultipliedAlpha:true});if(!gl)return false;
+ const P=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)&&!gl.isContextLost())return false;gl.attachShader(P,h)}
+ gl.bindAttribLocation(P,0,'a');gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))return false;gl.useProgram(P);
+ const g=[];for(let i=0;i<=40;i++)g.push(0,i/40,1,i/40);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);U=Object.fromEntries('V S C K R M N'.split(' ').map(k=>[k,gl.getUniformLocation(P,k)]));tex=[];return true};
+// Sans WebGL, les mêmes images glissent à plat.
+const flat=()=>{if(dead)return;dead=true;gl=null;el.classList.add('flat');cv.remove();imgs.forEach(m=>{m.alt='';m.draggable=false;el.append(m)})};
+const up=i=>{if(dead||!gl){wake();return}try{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,imgs[i]);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const x=gl.getExtension('EXT_texture_filter_anisotropic');if(x)gl.texParameterf(gl.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,4);tex[i]=t}catch{flat()}wake()};
+const size=()=>{const r=el.getBoundingClientRect(),D=Math.min(devicePixelRatio||1,2);if(!r.width)return;W=r.width;H=r.height;cw=Math.min(W*(W<600?.92:.885),H*.82*1.3);ch=cw*804/1045;cx=W/2;pitch=ch+Math.max(14,ch*.04);if(gl){cv.width=Math.round(W*D);cv.height=Math.round(H*D);gl.viewport(0,0,cv.width,cv.height)}el.style.setProperty('--cw',cw+'px');wake()};
+const paint=()=>{if(gl){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(U.V,W,H);gl.uniform2f(U.S,cw,ch);gl.uniform1f(U.R,Math.min(18,cw*.03));gl.uniform1f(U.K,.12+Math.min(.07,Math.abs(vel)*.012));gl.uniform1f(U.M,Math.max(-1,Math.min(1,vel*.12)));
+ for(let i=0;i<n;i++){const y=off(i)*pitch;if(!tex[i]||Math.abs(y)>H/2+ch)continue;gl.bindTexture(gl.TEXTURE_2D,tex[i]);gl.uniform3f(U.C,cx,y,0);gl.uniform3f(U.N,M[0],M[1],hv[i]);gl.drawArrays(gl.TRIANGLE_STRIP,0,82)}}
+ else imgs.forEach((m,i)=>{const y=off(i)*pitch;m.style.transform=`translate(-50%,-50%) translateY(${y}px) perspective(900px) rotateY(${(M[0]-.5)*9*hv[i]}deg) rotateX(${(.5-M[1])*9*hv[i]}deg) scale(${1+.035*hv[i]})`;m.style.visibility=Math.abs(y)>H/2+ch?'hidden':''})};
+// La carte active est redessinée à chaque image, à la taille où on la voit.
+const film=(i,s)=>{const k=Math.min(1,Math.max(.5,cw*1.06*Math.min(devicePixelRatio||1,2)/s.W)),w=Math.round(s.W*k),h=Math.round(s.H*k);if(pad.width!=w||pad.height!=h){pad.width=w;pad.height=h}s.draw(pg,k);if(!tex[i])return;gl.bindTexture(gl.TEXTURE_2D,tex[i]);try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,pad)}catch{return flat()}if(s.idle){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)};
+const step=t=>{raf=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;const was=pos,k=calm.matches?1:1-Math.exp(-dt*(drag?32:13));pos+=(to-pos)*k;if(Math.abs(to-pos)<.0004)pos=to;vel+=((pos-was)/dt-vel)*.35;if(pos==to&&Math.abs(vel)<.02)vel=0;
+ const c=mod(Math.round(pos));if(c!=now){now=c;onChange(c)}const hk=1-Math.exp(-dt*11);let busy=false;for(let i=0;i<n;i++){const g=i==hot&&!drag&&!calm.matches?1:0;hv[i]+=(g-hv[i])*hk;if(Math.abs(g-hv[i])<.002)hv[i]=g;else busy=true}for(const i of[0,1]){M[i]+=(mt[i]-M[i])*(1-Math.exp(-dt*14));if(Math.abs(mt[i]-M[i])<.0006)M[i]=mt[i];else if(hot>=0)busy=true}
+ if(gl&&!calm.matches)for(let i=0;i<n;i++){const on=i==now&&!drag&&Math.abs(pos-to)<.12&&!document.querySelector('dialog[open]')&&(i==hot||doigt.matches&&seen);if(on&&!sc[i]){sc[i]=scenes.make(names[i],lang);sc[i].ready.then(wake,()=>{})}const s=sc[i];if(!s?.ok||s.idle&&!on)continue;busy=true;s.tick(dt,on);film(i,s)}
+ paint();if(pos!=to||vel||drag||busy)raf=requestAnimationFrame(step)};
+const wake=()=>{if(!raf){last=performance.now();raf=requestAnimationFrame(step)}};
+const by=d=>{if(n<2)return;to=Math.round(to)+d;wake()},jump=i=>{const d=mod(i-Math.round(pos));pos=to=Math.round(pos)+(d>n/2?d-n:d);vel=0;now=mod(i);wake()};
+// Souris : glisser vers le haut ou le bas. Doigt : balayer sur le côté, pour laisser la page défiler.
+const dot=el.querySelector('.plus'),hit=e=>{const r=el.getBoundingClientRect(),y=(e.clientY-r.top-H/2)/pitch,i=Math.round(y+pos)-pos;return Math.abs(e.clientX-r.left-cx)<cw/2&&Math.abs(y-i)*pitch<ch/2?Math.round(y+pos)-Math.round(pos):null};
+const hover=e=>{if(e.pointerType!='mouse')return;const r=el.getBoundingClientRect(),h=drag?null:hit(e),on=h===0;el.classList.toggle('near',!!h);if(h!=null){const i=mod(Math.round(pos)+h),x=(e.clientX-r.left-cx)/cw+.5,y=(e.clientY-r.top-H/2-off(i)*pitch)/ch+.5;mt[0]=x;mt[1]=y;if(hot<0){M[0]=x;M[1]=y}hot=i}else hot=-1;wake();dot.style.left=e.clientX-r.left+'px';dot.style.top=e.clientY-r.top+'px';el.classList.toggle('on',on)};
+el.addEventListener('pointerdown',e=>{if(e.button)return;drag={x:e.clientX,y:e.clientY,to,h:hit(e),m:e.pointerType!='touch',d:0,v:0,t:performance.now(),p:to};el.setPointerCapture(e.pointerId)});
+el.addEventListener('pointermove',e=>{if(drag){if(n<2)return;const d=drag.m?e.clientY-drag.y:e.clientX-drag.x;if(Math.abs(d)>5)drag.go=1;if(drag.go){el.classList.add('grab');el.classList.remove('on');to=drag.to-d/(drag.m?pitch:W*.55);const t=performance.now();if(t>drag.t){drag.v=.6*drag.v+.4*(to-drag.p)/(t-drag.t)*1000;drag.t=t;drag.p=to}wake()}}else hover(e)});
+const end=e=>{if(!drag)return;const g=drag;drag=null;el.classList.remove('grab');if(g.go){const v=performance.now()-g.t>90?0:g.v;let a=Math.round(to+Math.max(-1.2,Math.min(1.2,v*.12)));if(a==Math.round(g.to)&&Math.abs(to-g.to)>.16)a+=Math.sign(to-g.to);to=a;wake()}else if(e.type=='pointerup'&&g.h!=null)g.h?by(g.h):onOpen();hover(e)};
+el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);el.addEventListener('pointerleave',()=>{el.classList.remove('on','near');hot=-1;wake()});
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>{if(setup()){size();imgs.forEach((m,i)=>m.complete&&up(i))}});
+el.classList.toggle('solo',n<2);if(!setup())flat();imgs.forEach((m,i)=>m.complete&&m.naturalWidth&&up(i));new ResizeObserver(size).observe(el);new IntersectionObserver(x=>{seen=x[0].isIntersecting;wake()},{threshold:.6}).observe(el);jump(cur);return{by,jump}};
