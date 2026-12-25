@@ -13,7 +13,7 @@ const DESSINS=[
 const H=document.getElementById('accueil'),Z=document.createElement('div'),calme=matchMedia('(prefers-reduced-motion:reduce)');Z.className='trace';Z.ariaHidden='true';H.append(Z);
 let der=null,n=0,quand=0;
 const NOMS=['plume','smiley','main','ordi'],fleche=()=>{const f=NOMS[n%NOMS.length];H.style.cursor=`url(souris/${f}.png) 32 32, auto`;H.style.cursor=`image-set(url(souris/${f}.png) 1x, url(souris/${f}-2x.png) 2x) 32 32, auto`};NOMS.forEach(f=>new Image().src=`souris/${f}${devicePixelRatio>1?'-2x':''}.png`);fleche();
-H.addEventListener('pointerleave',()=>der=null);
+H.addEventListener('pointerleave',()=>der=null);H.addEventListener('click',e=>{if(e.pointerType!='mouse'&&!e.target.closest('a,button')){der=null;H.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:e.clientX,clientY:e.clientY}))}});
 H.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'||calme.matches)return;const b=H.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
  if(e.target.closest('a,button')){der=[x,y];return}
  if(der&&(Math.hypot(x-der[0],y-der[1])<Math.max(120,b.width*.12)||e.timeStamp-quand<450))return;der=[x,y];quand=e.timeStamp; // au plus un dessin toutes les 0,45 s
